@@ -114,6 +114,7 @@
   command: ipfs id
   register: ipfs_peer_id_output
   changed_when: false
+  check_mode: no
   environment:
     IPFS_PATH: "{{ ipfs_home }}/.ipfs"
   

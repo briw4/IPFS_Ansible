@@ -1,3 +1,19 @@
+- name: Look up the ipfs system user
+  become: yes
+  ansible.builtin.getent:
+    database: passwd
+    key: ipfs
+    fail_key: false
+
+- name: Fail early if the IPFS role has not run on this host
+  assert:
+    that:
+      - getent_passwd['ipfs'] is not none
+    fail_msg: >-
+      The ipfs system user does not exist on this host. Run ipfs.yml or site.yml
+      first: the ipfs-cluster role relies on the user, the group and the acl
+      package created by the ipfs role, and on a running IPFS daemon.
+
 - name: Fail early if the cluster secret was not provided by the vault
   assert:
     that:

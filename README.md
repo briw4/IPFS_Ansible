@@ -275,6 +275,11 @@ ansible-playbook ipfs.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id
 ```bash
 ansible-playbook ipfs-cluster.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user>
 ```
+This playbook requires `ipfs.yml` to have run on the target host already. The
+ipfs-cluster role does not create the `ipfs` user and group, does not install the
+`acl` package and does not install Kubo, all of which it depends on. On a host
+where IPFS is not yet deployed, run `site.yml` instead. The role stops with an
+explicit message if the `ipfs` user is missing.
 #### Deploy a specific host
 ```bash
 ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user> --limit node1
@@ -392,11 +397,17 @@ Before deploying, confirm the playbooks parse:
 ansible-playbook --syntax-check -i inventory.yml site.yml
 ```
 
-Then do a dry run:
+On hosts where IPFS is already installed, a dry run reports what a re-run would
+change:
 
 ```bash
 ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user> --check --diff
 ```
+
+Check mode is not supported on a host that has never been deployed. Ansible skips
+the commands that install Kubo and read the peer identities, so the tasks building
+the bootstrap list and the peerstore have nothing to work from. Deploy such hosts
+directly.
 
 After deploying, check on any node:
 
