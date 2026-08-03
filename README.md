@@ -146,9 +146,9 @@ host_vars/<hostname>.yml
 |----------|---------|-------------|
 | `ipfs_cluster_peername` | `inventory_hostname` | Human-readable peer name shown by `ipfs-cluster-ctl peers ls` |
 
-> The swarm key and the cluster secret **must be identical on every node**. They are
-> what defines the private network: a node with a different value is silently unable
-> to join. Regenerating either one after deployment partitions the cluster.
+The swarm key and the cluster secret must be identical on every node. They are what
+defines the private network: a node with a different value is silently unable to
+join. Regenerating either one after deployment partitions the cluster.
 
 ## Secret Management
 
@@ -221,9 +221,8 @@ vault_cluster_secret: !vault |
 #### Vault Password Files (Optional)
 
 Instead of entering vault passwords interactively, password files may be used.
-
-> These files contain the plaintext passwords protecting the swarm key and the
-> cluster secret. They must never be committed. `.gitignore` excludes `.vault_*`.
+These files hold the vault passwords in plaintext and are excluded from version
+control by `.gitignore`.
 
 Example:
 
@@ -259,10 +258,10 @@ ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id
 ```
 ### Other options 
 
-> `ipfs.yml` and `ipfs-cluster.yml` both load all four variable files (the cluster
-> role needs `ipfs_home`, the IPFS role shares the inventory group). Both vault IDs
-> must therefore be supplied even for a partial deployment, otherwise Ansible fails
-> to decrypt the vault it was not given a password for.
+`ipfs.yml` and `ipfs-cluster.yml` both load all four variable files (the cluster role
+needs `ipfs_home`, the IPFS role shares the inventory group). Both vault IDs are
+therefore required even for a partial deployment, otherwise Ansible fails to decrypt
+the vault it was not given a password for.
 
 #### Deploy everything
 ``` bash
@@ -423,10 +422,10 @@ ipfs-cluster-ctl add /tmp/test.txt      # returns a CID
 ipfs-cluster-ctl status <CID>           # should show PINNED on replication_factor_min nodes
 ```
 
-> Deploy to all nodes at once. Running with `--limit` on a single host skips the
-> peer-discovery tasks, because the bootstrap and peerstore templates are built
-> from facts gathered on the *other* hosts in the play. Use `--limit` only for
-> re-running against a node that is already part of an established cluster.
+The bootstrap list and the peerstore are built from facts gathered on the other
+hosts of the play, so a run restricted to a single host skips peer discovery.
+`--limit` is therefore only suitable for re-running against a node that already
+belongs to an established cluster.
 
 ## Upgrading
 
