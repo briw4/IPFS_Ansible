@@ -144,7 +144,7 @@
 - name: deploy swarm.key
   become: yes
   become_user: ipfs
-  no_log: true          # never echo the private swarm key, even with -vvv / --diff
+  no_log: true
   copy:
     content: "{{ ipfs_swarm_key }}"
     dest: "{{ ipfs_home }}/.ipfs/swarm.key"

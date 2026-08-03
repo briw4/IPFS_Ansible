@@ -14,7 +14,7 @@ Automated deployment and configuration of a private IPFS network and IPFS Cluste
 
 ## Requirements
 
-- Ansible >= 2.9 (tested with ansible-core 2.16 and 2.19)
+- Ansible >= 2.9
 - Target hosts running a Debian-based distribution (the roles use the `apt` module)
 - SSH access to target hosts
 - Sudo privileges on target hosts
@@ -148,8 +148,7 @@ host_vars/<hostname>.yml
 
 > The swarm key and the cluster secret **must be identical on every node**. They are
 > what defines the private network: a node with a different value is silently unable
-> to join. Regenerating either one after deployment partitions the cluster, so treat
-> them as long-lived secrets.
+> to join. Regenerating either one after deployment partitions the cluster.
 
 ## Secret Management
 
@@ -223,9 +222,8 @@ vault_cluster_secret: !vault |
 
 Instead of entering vault passwords interactively, password files may be used.
 
-> **Never commit these files.** They contain the plaintext passwords that protect
-> the swarm key and the cluster secret. The provided `.gitignore` already excludes
-> `.vault_*`; verify with `git status` before every commit.
+> These files contain the plaintext passwords protecting the swarm key and the
+> cluster secret. They must never be committed. `.gitignore` excludes `.vault_*`.
 
 Example:
 
@@ -417,7 +415,7 @@ ipfs-cluster-ctl peers ls
 ipfs-cluster-ctl status
 ```
 
-End-to-end test — add a file on one node and confirm it replicates:
+End-to-end test. Add a file on one node and confirm it replicates:
 
 ```bash
 echo "hello" > /tmp/test.txt
