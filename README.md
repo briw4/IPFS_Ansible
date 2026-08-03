@@ -14,9 +14,26 @@ Automated deployment and configuration of a private IPFS network and IPFS Cluste
 
 ## Requirements
 
-- Ansible >= 2.9
+- Ansible >= 2.9 (tested with ansible-core 2.16 and 2.19)
+- Target hosts running a Debian-based distribution (the roles use the `apt` module)
 - SSH access to target hosts
 - Sudo privileges on target hosts
+- Disk space on each node of at least `ipfs_storage_max` (default 60 GB)
+
+### Ports
+
+| Port | Protocol | Scope | Purpose |
+|------|----------|-------|---------|
+| 4001 | TCP/UDP  | between nodes | IPFS swarm (must be open node-to-node) |
+| 9096 | TCP/UDP  | between nodes | IPFS Cluster swarm (must be open node-to-node) |
+| 5001 | TCP      | localhost only | IPFS API |
+| 8080 | TCP      | localhost only | IPFS Gateway |
+| 9094 | TCP      | localhost only | Cluster REST API |
+| 9095 | TCP      | localhost only | Cluster IPFS proxy |
+| 8888 | TCP      | all interfaces | Prometheus metrics (when `ipfs_cluster_enable_stats: true`) |
+
+The API, Gateway and Cluster REST endpoints are deliberately bound to `127.0.0.1`
+and are not reachable from the network. Administer them over SSH.
 ## Repository Structure
 
 ```
@@ -26,15 +43,17 @@ Ansible/
 ├── ipfs-cluster.yml                      # Playbook Cluster only
 ├── inventory.yml                         # Inventory (IPs/hostnames)
 ├── README.md                           
+├── LICENSE                               # MIT
+├── .gitignore                            # keeps vault password files out of git
 ├── group_vars/
 │   ├── ipfs/
-│   │   ├── main.yml                     # IPFS Configuration 
+│   │   ├── ipfs.yml                     # IPFS Configuration 
 │   │   └── vault.yml                    # SECRET: vault_ipfs_swarm_key (encrypted)
 │   └── ipfs-cluster/
-│       ├── main.yml                     # Configuration Cluster
+│       ├── ipfs-cluster.yml             # Configuration Cluster
 │       └── vault.yml                    # SECRET: vault_cluster_secret (encrypted)
 ├── host_vars/
-│   ├── node0.yml                        # Config spécifique
+│   ├── node0.yml                        # Host-specific configuration
 │   ├── node1.yml
 │   └── ...
 └── roles/
@@ -73,13 +92,13 @@ ipfs_cluster:
 General IPFS configuration is stored in:
 
 ```text
-group_vars/ipfs/main.yml
+group_vars/ipfs/ipfs.yml
 ```
 
 General IPFS Cluster configuration is stored in:
 
 ```text
-group_vars/ipfs-cluster/main.yml
+group_vars/ipfs-cluster/ipfs-cluster.yml
 ```
 
 Host-specific variables may be defined in:
@@ -87,6 +106,50 @@ Host-specific variables may be defined in:
 ```text
 host_vars/<hostname>.yml
 ```
+
+### IPFS variables (`group_vars/ipfs/ipfs.yml`)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ipfs_dist_url` | `https://dist.ipfs.tech` | Where the Kubo tarball is downloaded from |
+| `ipfs_version` | `v0.41.0` | Kubo version to install |
+| `ipfs_arch` | `amd64` | Target architecture |
+| `ipfs_home` | `/var/lib/ipfs` | Home of the `ipfs` service account; holds all data |
+| `ipfs_fd_max` | `4092` | `LimitNOFILE` for the IPFS unit |
+| `ipfs_enable_gc` | `false` | Adds `--enable-gc` to the daemon |
+| `ipfs_discovery` | `false` | mDNS peer discovery; keep off on a private network |
+| `ipfs_connmgr_low_water` | `100` | Connection manager low watermark |
+| `ipfs_connmgr_high_water` | `400` | Connection manager high watermark |
+| `ipfs_storage_max` | `60GB` | `Datastore.StorageMax` |
+| `ipfs_gc_watermark` | `90` | GC watermark, percent of `StorageMax` |
+| `ipfs_gc_period` | `1h` | GC interval |
+| `ipfs_swarm_key` | from vault | Private network key, identical on every node |
+
+### IPFS Cluster variables (`group_vars/ipfs-cluster/ipfs-cluster.yml`)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ipfs_cluster_dist_url` | `https://dist.ipfs.tech` | Where the cluster tarballs are downloaded from |
+| `ipfs_cluster_version` | `v1.1.6` | ipfs-cluster version to install |
+| `ipfs_cluster_arch` | `amd64` | Target architecture |
+| `ipfs_cluster_fd_max` | `10000` | `LimitNOFILE` for the cluster unit |
+| `ipfs_cluster_consensus` | `crdt` | Consensus component |
+| `ipfs_cluster_replication_factor_min` | `2` | Minimum replicas per pin |
+| `ipfs_cluster_replication_factor_max` | `3` | Maximum replicas per pin |
+| `ipfs_cluster_enable_stats` | `true` | Exposes Prometheus metrics on port 8888 |
+| `ipfs_cluster_group_tag` | `default` | Value of the `group` tag used by the allocator |
+| `ipfs_cluster_secret` | from vault | Cluster secret, identical on every node |
+
+### Host variables (`host_vars/<hostname>.yml`)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ipfs_cluster_peername` | `inventory_hostname` | Human-readable peer name shown by `ipfs-cluster-ctl peers ls` |
+
+> The swarm key and the cluster secret **must be identical on every node**. They are
+> what defines the private network: a node with a different value is silently unable
+> to join. Regenerating either one after deployment partitions the cluster, so treat
+> them as long-lived secrets.
 
 ## Secret Management
 
@@ -106,7 +169,7 @@ ipfs-swarm-key-gen > swarm.key
 
 3. Encrypt it:
 ```bash
-ansible-vault encrypt_string --vault-id ipfs_dev@prompt '$(cat swarm.key)' --name 'vault_ipfs_swarm_key'
+ansible-vault encrypt_string --vault-id ipfs_dev@prompt "$(cat swarm.key)" --name 'vault_ipfs_swarm_key'
 ```
 
 4. edit and paste the encrypted output inside:
@@ -160,6 +223,10 @@ vault_cluster_secret: !vault |
 
 Instead of entering vault passwords interactively, password files may be used.
 
+> **Never commit these files.** They contain the plaintext passwords that protect
+> the swarm key and the cluster secret. The provided `.gitignore` already excludes
+> `.vault_*`; verify with `git status` before every commit.
+
 Example:
 
 ```bash
@@ -194,17 +261,22 @@ ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id
 ```
 ### Other options 
 
+> `ipfs.yml` and `ipfs-cluster.yml` both load all four variable files (the cluster
+> role needs `ipfs_home`, the IPFS role shares the inventory group). Both vault IDs
+> must therefore be supplied even for a partial deployment, otherwise Ansible fails
+> to decrypt the vault it was not given a password for.
+
 #### Deploy everything
 ``` bash
 ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user>
 ```
 #### Deploy IPFS only
 ```bash
-ansible-playbook ipfs.yml -i inventory.yml --vault-id ipfs_dev@prompt -u <ssh-user>
+ansible-playbook ipfs.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user>
 ```
 #### Deploy IPFS Cluster only
 ```bash
-ansible-playbook ipfs-cluster.yml -i inventory.yml --vault-id cluster_dev@prompt -u <ssh-user>
+ansible-playbook ipfs-cluster.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user>
 ```
 #### Deploy a specific host
 ```bash
@@ -314,6 +386,59 @@ ipfs-cluster-ctl status
 ```bash
 ipfs-cluster-ctl info
 ```
+
+## Verifying the Deployment
+
+Before deploying, confirm the playbooks parse:
+
+```bash
+ansible-playbook --syntax-check -i inventory.yml site.yml
+```
+
+Then do a dry run:
+
+```bash
+ansible-playbook site.yml -i inventory.yml --vault-id ipfs_dev@prompt --vault-id cluster_dev@prompt -u <ssh-user> --check --diff
+```
+
+After deploying, check on any node:
+
+```bash
+# both services running
+sudo systemctl is-active ipfs ipfs-cluster
+
+# each node should see the other N-1 nodes
+ipfs swarm peers
+
+# all nodes should be listed, all reporting the same cluster
+ipfs-cluster-ctl peers ls
+
+# no error state
+ipfs-cluster-ctl status
+```
+
+End-to-end test — add a file on one node and confirm it replicates:
+
+```bash
+echo "hello" > /tmp/test.txt
+ipfs-cluster-ctl add /tmp/test.txt      # returns a CID
+ipfs-cluster-ctl status <CID>           # should show PINNED on replication_factor_min nodes
+```
+
+> Deploy to all nodes at once. Running with `--limit` on a single host skips the
+> peer-discovery tasks, because the bootstrap and peerstore templates are built
+> from facts gathered on the *other* hosts in the play. Use `--limit` only for
+> re-running against a node that is already part of an established cluster.
+
+## Upgrading
+
+Bump `ipfs_version` or `ipfs_cluster_version` and re-run the playbook. Binaries are
+installed side by side under `/opt/kubo/<version>` and
+`/opt/ipfs-cluster/<version>`, and `/usr/local/bin` symlinks are repointed, so a
+rollback is a matter of setting the previous version and re-running. The deployed
+version is recorded in `/var/lib/ipfs/ipfs_deployed_version` and
+`/var/lib/ipfs/cluster_deployed_version`. Upgrade one node at a time
+(`--limit`) to keep the cluster available.
 
 ## Troubleshooting
 

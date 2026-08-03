@@ -1,6 +1,6 @@
 {
   "cluster": {
-    "peername": "{{ inventory_hostname }}",
+    "peername": "{{ ipfs_cluster_peername | default(inventory_hostname) }}",
     "secret": "{{ ipfs_cluster_secret }}",
     "leave_on_shutdown": false,
     "listen_multiaddress": [

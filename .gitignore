@@ -1,0 +1,25 @@
+# Ansible Vault password files (see README > Vault Password Files)
+.vault_*
+vault_pass*
+*.vaultpass
+
+# Generated secrets - must never be committed
+swarm.key
+cluster.secret
+
+# Ansible runtime artefacts
+*.retry
+.ansible/
+fact_cache/
+
+# Local overrides
+inventory.local.yml
+host_vars/*.local.yml
+ansible.cfg.local
+
+# Editor / OS
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
