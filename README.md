@@ -434,9 +434,10 @@ ipfs-cluster-ctl status <CID>           # should show PINNED on replication_fact
 ```
 
 The bootstrap list and the peerstore are built from facts gathered on the other
-hosts of the play, so a run restricted to a single host skips peer discovery.
-`--limit` is therefore only suitable for re-running against a node that already
-belongs to an established cluster.
+hosts of the play, so a run restricted to a single host skips peer discovery. The
+bootstrap list is then left untouched rather than overwritten, but the node keeps
+whatever peers it already had. Deploy all nodes together whenever the peer set
+changes.
 
 ## Upgrading
 
@@ -445,8 +446,10 @@ installed side by side under `/opt/kubo/<version>` and
 `/opt/ipfs-cluster/<version>`, and `/usr/local/bin` symlinks are repointed, so a
 rollback is a matter of setting the previous version and re-running. The deployed
 version is recorded in `/var/lib/ipfs/ipfs_deployed_version` and
-`/var/lib/ipfs/cluster_deployed_version`. Upgrade one node at a time
-(`--limit`) to keep the cluster available.
+`/var/lib/ipfs/cluster_deployed_version`. Upgrading one node at a time with
+`--limit` keeps the cluster available, and leaves the bootstrap list of that node
+as it was. Run the playbook against all nodes once the upgrade is finished so the
+peer lists are rebuilt from the full inventory.
 
 ## Troubleshooting
 

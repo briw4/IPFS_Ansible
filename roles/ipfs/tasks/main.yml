@@ -220,6 +220,7 @@
       - --json
   environment:
     IPFS_PATH: "{{ ipfs_home }}/.ipfs"
+  when: ipfs_bootstrap_peers | length > 0
   notify: restart IPFS
 
 - name: Allow LAN networking for IPFS cluster
