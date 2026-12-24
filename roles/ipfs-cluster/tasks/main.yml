@@ -1,3 +1,31 @@
+- name: Look up the ipfs system user
+  become: yes
+  ansible.builtin.getent:
+    database: passwd
+    key: ipfs
+    fail_key: false
+
+- name: Fail early if the IPFS role has not run on this host
+  assert:
+    that:
+      - getent_passwd['ipfs'] is not none
+    fail_msg: >-
+      The ipfs system user does not exist on this host. Run ipfs.yml or site.yml
+      first: the ipfs-cluster role relies on the user, the group and the acl
+      package created by the ipfs role, and on a running IPFS daemon.
+
+- name: Fail early if the cluster secret was not provided by the vault
+  assert:
+    that:
+      - ipfs_cluster_secret is not none
+      - (ipfs_cluster_secret | default('') | trim) | length > 0
+    fail_msg: >-
+      ipfs_cluster_secret is empty. Encrypt a cluster secret into
+      group_vars/ipfs-cluster/vault.yml as 'vault_cluster_secret' (see README),
+      otherwise service.json is written with an empty secret and the cluster
+      peers will not form a private network.
+  run_once: true
+
 - name: create download folder for ipfs-cluster
   become: yes
   file:
@@ -13,7 +41,7 @@
     - name: download IPFS Cluster binaries
       become: yes
       get_url:
-        url: "{{ dist_url }}/{{ item }}/{{ ipfs_cluster_version }}/{{ item }}_{{ ipfs_cluster_version }}_linux-{{ ipfs_cluster_arch }}.tar.gz"
+        url: "{{ ipfs_cluster_dist_url }}/{{ item }}/{{ ipfs_cluster_version }}/{{ item }}_{{ ipfs_cluster_version }}_linux-{{ ipfs_cluster_arch }}.tar.gz"
         dest: /opt/ipfs-cluster/{{ ipfs_cluster_version }}/{{ item }}.tar.gz
         timeout: 30
       loop:
@@ -124,3 +152,11 @@
     group: ipfs
     mode: "0600"
   notify: restart IPFS Cluster
+
+- name: enable and start IPFS Cluster
+  become: yes
+  ansible.builtin.systemd:
+    name: ipfs-cluster
+    state: started
+    enabled: yes
+    daemon_reload: yes

@@ -1,3 +1,15 @@
+- name: Fail early if the swarm key was not provided by the vault
+  assert:
+    that:
+      - ipfs_swarm_key is not none
+      - (ipfs_swarm_key | default('') | trim) | length > 0
+    fail_msg: >-
+      ipfs_swarm_key is empty. Encrypt a swarm key into
+      group_vars/ipfs/vault.yml as 'vault_ipfs_swarm_key' (see README),
+      otherwise an empty swarm.key is deployed and the IPFS daemon will
+      refuse to start.
+  run_once: true
+
 - name: Ensure acl package is installed
   become: yes
   apt:
@@ -47,7 +59,7 @@
     - name: download IPFS
       become: yes
       get_url:
-        url: "{{ dist_url }}/kubo/{{ ipfs_version }}/kubo_{{ ipfs_version }}_linux-{{ ipfs_arch }}.tar.gz"
+        url: "{{ ipfs_dist_url }}/kubo/{{ ipfs_version }}/kubo_{{ ipfs_version }}_linux-{{ ipfs_arch }}.tar.gz"
         dest: /opt/kubo/{{ ipfs_version }}/kubo.tar.gz
         timeout: 30
 
@@ -102,6 +114,7 @@
   command: ipfs id
   register: ipfs_peer_id_output
   changed_when: false
+  check_mode: no
   environment:
     IPFS_PATH: "{{ ipfs_home }}/.ipfs"
   
@@ -118,7 +131,7 @@
     ipfs_bootstrap_peers: >-
       {{
         (ipfs_bootstrap_peers | default([]))
-        [
+        + [
           '/ip4/' ~ hostvars[item].ansible_host
           ~ '/tcp/4001/p2p/'
           ~ hostvars[item].ipfs_peer_id
@@ -132,7 +145,7 @@
 - name: deploy swarm.key
   become: yes
   become_user: ipfs
-
+  no_log: true
   copy:
     content: "{{ ipfs_swarm_key }}"
     dest: "{{ ipfs_home }}/.ipfs/swarm.key"
@@ -190,7 +203,7 @@
   environment:
     IPFS_PATH: "{{ ipfs_home }}/.ipfs"
   loop:
-    - { key: 'Discovery.MDNS.Enabled', value: "{{ ipfs_discovery | bool }}" }
+    - { key: 'Discovery.MDNS.Enabled', value: "{{ ipfs_discovery | bool | to_json }}" }
     - { key: 'Swarm.ConnMgr.LowWater', value: "{{ ipfs_connmgr_low_water | default(100) }}" }
     - { key: 'Swarm.ConnMgr.HighWater', value: "{{ ipfs_connmgr_high_water | default(400) }}" }
   notify: restart IPFS
@@ -207,9 +220,10 @@
       - --json
   environment:
     IPFS_PATH: "{{ ipfs_home }}/.ipfs"
+  when: ipfs_bootstrap_peers | length > 0
   notify: restart IPFS
 
-  - name: Allow LAN networking for IPFS cluster
+- name: Allow LAN networking for IPFS cluster
   become: yes
   become_user: ipfs
   command:
